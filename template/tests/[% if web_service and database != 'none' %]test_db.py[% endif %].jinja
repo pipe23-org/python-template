@@ -1,6 +1,5 @@
-from [[ module_name ]] import db
+from [[ module_name ]].db import Base
 
 
-def test_engine_configured() -> None:
-    assert str(db.engine.url)
-    assert db.SessionLocal.kw["bind"] is db.engine
+def test_base_declares_no_tables() -> None:
+    assert Base.metadata.tables == {}

@@ -1,12 +1,6 @@
-"""Async SQLAlchemy engine, session factory, and declarative base."""
+"""Declarative base for the ORM models."""
 
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
-
-from [[ module_name ]].config import settings
-
-engine = create_async_engine(settings.app.database_url)
-SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):

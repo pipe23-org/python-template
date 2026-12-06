@@ -1,11 +1,41 @@
+from pathlib import Path
+
 import httpx
+import pytest
+from fastapi import FastAPI
 
-from [[ module_name ]].app import app
+from [[ module_name ]].app import CONFIG_ENV_VAR, app_factory, create_app
+from [[ module_name ]].config import load_config
 
 
-async def test_health() -> None:
+async def test_health(config_file: Path) -> None:
+    app = create_app(load_config(config_file))
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_title_comes_from_config(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('[app]\nname = "from-toml"\n')
+    app = create_app(load_config(path))
+    assert app.title == "from-toml"
+
+
+def test_app_factory_reads_config_from_env(
+    config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(CONFIG_ENV_VAR, str(config_file))
+    assert isinstance(app_factory(), FastAPI)
+[% if database != "none" %]
+
+async def test_lifespan_holds_the_engine(config_file: Path) -> None:
+    config = load_config(config_file)
+    app = create_app(config)
+    async with app.router.lifespan_context(app):
+        url = app.state.engine.url.render_as_string(hide_password=False)
+        assert url == config.app.database_url
+        assert app.state.sessionmaker.kw["bind"] is app.state.engine
+[% endif %]

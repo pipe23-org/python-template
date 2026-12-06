@@ -1,0 +1,12 @@
+from pathlib import Path
+
+import pytest
+
+CONFIG_BODY = '[app]\nname = "[[ project_name ]]"\n'
+
+
+@pytest.fixture
+def config_file(tmp_path: Path) -> Path:
+    path = tmp_path / "config.toml"
+    path.write_text(CONFIG_BODY)
+    return path

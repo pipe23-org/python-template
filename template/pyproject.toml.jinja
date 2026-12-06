@@ -34,7 +34,7 @@ Homepage = "https://github.com/[[ github_org ]]/[[ repo_name ]]"
 Documentation = "https://[[ project_name | lower | replace('_', '-') ]].readthedocs.io/"
 Repository = "https://github.com/[[ github_org ]]/[[ repo_name ]]"
 Issues = "https://github.com/[[ github_org ]]/[[ repo_name ]]/issues"
-[% if is_application %]
+[% if is_application or web_service %]
 [project.scripts]
 [[ cli_command ]] = "[[ module_name ]].__main__:main"
 [% endif %]

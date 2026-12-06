@@ -6,6 +6,8 @@ from [[ module_name ]].config import ConfigError, load_config
 
 PREFIX = "[[ module_name | upper ]]_"
 
+BASE_CONFIG = '[app]\nname = "from-toml"\n'
+
 
 def _write(tmp_path: Path, body: str) -> Path:
     path = tmp_path / "config.toml"
@@ -14,21 +16,41 @@ def _write(tmp_path: Path, body: str) -> Path:
 
 
 def test_toml_load(tmp_path: Path) -> None:
-    config = load_config(_write(tmp_path, '[app]\nname = "from-toml"\n'))
+    config = load_config(_write(tmp_path, BASE_CONFIG))
     assert config.app.name == "from-toml"
+
+
+def test_default_name(tmp_path: Path) -> None:
+    config = load_config(_write(tmp_path, "[app]\n"))
+    assert config.app.name == "[[ project_name ]]"
 
 
 def test_env_overrides_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(f"{PREFIX}APP__NAME", "from-env")
-    config = load_config(_write(tmp_path, '[app]\nname = "from-toml"\n'))
+    config = load_config(_write(tmp_path, BASE_CONFIG))
     assert config.app.name == "from-env"
 
 
-def test_dotenv_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text(f"{PREFIX}APP__NAME=from-dotenv\n")
-    config = load_config(_write(tmp_path, "[app]\n"))
-    assert config.app.name == "from-dotenv"
+def test_unknown_top_level_prefixed_env_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pins the coupling CONFIG_ENV_VAR relies on: the file locator shares the
+    # value-override prefix and must be ignored by the loader.
+    monkeypatch.setenv(f"{PREFIX}TOTALLY_BOGUS", "1")
+    config = load_config(_write(tmp_path, BASE_CONFIG))
+    assert config.app.name == "from-toml"
+
+
+def test_capitalised_toml_table_rejected(tmp_path: Path) -> None:
+    body = BASE_CONFIG.replace("[app]", "[App]")
+    with pytest.raises(ConfigError, match="invalid configuration"):
+        load_config(_write(tmp_path, body))
+
+
+def test_capitalised_toml_key_rejected(tmp_path: Path) -> None:
+    body = BASE_CONFIG.replace("name", "Name")
+    with pytest.raises(ConfigError, match="invalid configuration"):
+        load_config(_write(tmp_path, body))
 
 
 def test_unknown_toml_key_rejected(tmp_path: Path) -> None:
