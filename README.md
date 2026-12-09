@@ -27,7 +27,8 @@ Answers to the Copier prompts select overlays:
 - `publish_to_pypi` — include the Trusted-Publishing release workflow
 - `native_extension` — C/C++ overlay: CMake + cffi build, cibuildwheel wheel matrix
 - `web_service` — FastAPI service: structlog logging, RFC 9457 problem+json error handling,
-  TOML + env config via pydantic-settings, OpenAPI page in the docs site, multi-stage
+  TOML + env config via pydantic-settings, a `[project.scripts]` entry that takes `--config`,
+  `--host` and `--port`, OpenAPI page in the docs site, multi-stage
   Dockerfile, compose file with Traefik routing and mkcert/ACME TLS, multi-arch GHCR image on
   release
 - `database` (web services) — SQLite or PostgreSQL: SQLAlchemy 2.0 async, Alembic migrations

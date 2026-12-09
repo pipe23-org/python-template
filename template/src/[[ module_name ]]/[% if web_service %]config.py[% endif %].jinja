@@ -3,11 +3,15 @@
 Structure — lists and nested tables — comes from the TOML file. Environment
 variables named ``[[ module_name | upper ]]_SECTION__KEY`` override scalar
 values within a section; ``[[ module_name | upper ]]_`` is the prefix and ``__``
-separates nesting levels. Unprefixed environment variables are ignored. Unknown
-keys, in the TOML file or in a prefixed environment variable, are rejected.
+separates nesting levels. Unprefixed environment variables are ignored. Table
+and key names in the TOML file are case-sensitive; environment variable names
+are not. Unknown keys, in the TOML file or nested under a known section in a
+prefixed environment variable, are rejected. An unknown top-level prefixed
+environment variable (``[[ module_name | upper ]]_BOGUS``) is silently ignored
+by pydantic-settings.
 
 Source priority, highest first: constructor arguments, environment variables,
-the ``.env`` file, the TOML file, then model defaults.
+the TOML file, then model defaults.
 """
 
 import tomllib
@@ -16,6 +20,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic_settings import (
     BaseSettings,
+    EnvSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     TomlConfigSettingsSource,
@@ -41,26 +46,11 @@ class Config(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="[[ module_name | upper ]]_",
         env_nested_delimiter="__",
-        env_file=".env",
         extra="forbid",
+        case_sensitive=True,
     )
 
     app: AppConfig = AppConfig()
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Order the sources and bind the TOML source to ``model_config['toml_file']``."""
-        toml_settings = TomlConfigSettingsSource(
-            settings_cls, toml_file=cls.model_config.get("toml_file")
-        )
-        return (init_settings, env_settings, dotenv_settings, toml_settings)
 
 
 def load_config(path: str | Path) -> Config:
@@ -78,16 +68,34 @@ def load_config(path: str | Path) -> Config:
     file = Path(path)
     if not file.is_file():
         raise ConfigError(f"config file not found: {path}")
-    Config.model_config["toml_file"] = file
+
+    class _Config(Config):
+        """Binds the TOML source to this call's path without shared class state."""
+
+        @classmethod
+        def settings_customise_sources(
+            cls,
+            settings_cls: type[BaseSettings],
+            init_settings: PydanticBaseSettingsSource,
+            env_settings: PydanticBaseSettingsSource,
+            dotenv_settings: PydanticBaseSettingsSource,
+            file_secret_settings: PydanticBaseSettingsSource,
+        ) -> tuple[PydanticBaseSettingsSource, ...]:
+            """Order the sources: init, env, then this call's TOML file.
+
+            `case_sensitive=True` on the model keeps TOML table and key names
+            exact; the environment source is built case-insensitive so the
+            documented upper-case variable names keep matching.
+            """
+            return (
+                init_settings,
+                EnvSettingsSource(settings_cls, case_sensitive=False),
+                TomlConfigSettingsSource(settings_cls, toml_file=file),
+            )
+
     try:
-        return Config()
+        return _Config()
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"invalid TOML in {path}: {exc}") from exc
     except ValidationError as exc:
         raise ConfigError(f"invalid configuration in {path}: {exc}") from exc
-[% if database != "none" %]
-
-settings = Config()
-"""Environment-driven configuration for import-time infrastructure (the database
-engine and Alembic). Built from environment variables, ``.env``, and defaults."""
-[% endif %]

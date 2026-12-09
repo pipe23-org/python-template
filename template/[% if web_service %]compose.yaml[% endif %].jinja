@@ -20,9 +20,13 @@ services:
   app:
     build: .
     restart: unless-stopped
+    environment:
+      [[ module_name | upper ]]_CONFIG: /etc/[[ project_name ]]/config.toml
     env_file:
       - path: .env
         required: false
+    volumes:
+      - ./config.toml:/etc/[[ project_name ]]/config.toml:ro
 [% if database == "postgres" %]    depends_on:
       db:
         condition: service_healthy

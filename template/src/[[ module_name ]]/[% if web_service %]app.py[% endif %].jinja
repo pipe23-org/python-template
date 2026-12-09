@@ -1,13 +1,24 @@
-"""FastAPI application for [[ project_name ]]."""
+"""FastAPI application factory for [[ project_name ]]."""
 
-from typing import Literal
+import os
+[% if database != "none" %]from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+[% endif %]from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
-
-[% if database != "none" %]from [[ module_name ]].config import settings
-[% endif %]from [[ module_name ]].log import configure_logging
+[% if database != "none" %]from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+[% endif %]
+from [[ module_name ]].config import Config, load_config
+from [[ module_name ]].log import configure_logging
 from [[ module_name ]].problem import install_problem_handlers
+
+CONFIG_ENV_VAR = "[[ module_name | upper ]]_CONFIG"
+"""Environment variable naming the config file for the granian factory target.
+
+Shares the config loader's ``[[ module_name | upper ]]_`` env prefix; safe only
+because pydantic-settings ignores unknown top-level prefixed variables.
+"""
 
 
 class HealthStatus(BaseModel):
@@ -16,19 +27,46 @@ class HealthStatus(BaseModel):
     status: Literal["ok"]
 
 
-configure_logging()
-[% if database != "none" %]app = FastAPI(title=settings.app.name, openapi_tags=[{"name": "health"}])
-[% else %]app = FastAPI(title="[[ project_name ]]", openapi_tags=[{"name": "health"}])
-[% endif %]install_problem_handlers(app)
+def create_app(config: Config) -> FastAPI:
+    """Build the [[ project_name ]] ASGI application.
+
+    Args:
+        config: The validated service configuration.
+
+    Returns:
+        The configured application.
+    """
+    configure_logging()
+[% if database != "none" %]
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Hold the engine and session factory on app state, disposing the engine on shutdown."""
+        engine = create_async_engine(config.app.database_url)
+        app.state.engine = engine
+        app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            yield
+        finally:
+            await engine.dispose()
+
+    app = FastAPI(title=config.app.name, lifespan=lifespan, openapi_tags=[{"name": "health"}])
+[% else %]    app = FastAPI(title=config.app.name, openapi_tags=[{"name": "health"}])
+[% endif %]    install_problem_handlers(app)
+
+    @app.get(
+        "/health",
+        tags=["health"],
+        operation_id="health",
+        summary="Liveness probe",
+        response_description="Service is up",
+    )
+    async def health() -> HealthStatus:
+        """Report that the service process is up."""
+        return HealthStatus(status="ok")
+
+    return app
 
 
-@app.get(
-    "/health",
-    tags=["health"],
-    operation_id="health",
-    summary="Liveness probe",
-    response_description="Service is up",
-)
-async def health() -> HealthStatus:
-    """Report that the service process is up."""
-    return HealthStatus(status="ok")
+def app_factory() -> FastAPI:
+    """Load configuration from the environment and build the app (granian factory target)."""
+    return create_app(load_config(os.environ[CONFIG_ENV_VAR]))

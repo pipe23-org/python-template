@@ -5,14 +5,15 @@ from pathlib import Path
 
 from mkdocs.config.defaults import MkDocsConfig
 
-from [[ module_name ]].app import app
+from [[ module_name ]].app import create_app
+from [[ module_name ]].config import Config
 
 SPEC = Path(__file__).resolve().parent.parent / "docs" / "openapi.json"
 
 
 def on_config(config: MkDocsConfig) -> MkDocsConfig:
     """Write docs/openapi.json before mkdocs collects the docs tree."""
-    spec = json.dumps(app.openapi(), indent=2) + "\n"
+    spec = json.dumps(create_app(Config()).openapi(), indent=2) + "\n"
     # Unchanged rewrites would retrigger `mkdocs serve`'s watcher in a loop.
     if not SPEC.exists() or SPEC.read_text() != spec:
         SPEC.write_text(spec)

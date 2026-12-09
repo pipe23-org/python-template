@@ -27,6 +27,10 @@ jobs:
             extra: '--data is_application=true'
           - name: web-service
             extra: '--data web_service=true --data database=sqlite'
+          - name: web-service-none
+            extra: '--data web_service=true --data database=none'
+          - name: web-service-postgres
+            extra: '--data web_service=true --data database=postgres'
     steps:
       - uses: actions/checkout@v7
         with:
